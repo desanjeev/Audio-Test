@@ -1,0 +1,186 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Whisper Mic live voice test</title>
+<style>
+/* Live test: your real mic, real speech-to-text, plus the device's normal/whisper processing shown on the meter */
+:root{color-scheme:light dark;--bg:light-dark(#f3f4f1,#111417);--card:light-dark(#fff,#1a1f24);--ink:light-dark(#15191c,#e8ecef);--mute:light-dark(#5b646b,#9aa5ad);--line:light-dark(#d9ddd8,#2c343b);--blue:#2b7cff;--coral:light-dark(#c8432c,#ff7a62);--ok:light-dark(#1f7a4d,#5fd39a);--pcb:#1b2430}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 system-ui,-apple-system,"Segoe UI",sans-serif}
+.wrap{max-width:1100px;margin:0 auto;padding:clamp(16px,3vw,40px) max(4vw,16px)}
+h1{font-size:clamp(26px,4vw,38px);line-height:1.1;margin:0 0 6px}
+h2{font-size:20px;margin:0 0 10px}
+.lede{color:var(--mute);margin:0 0 18px;max-width:70ch}
+.grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.3fr);gap:20px}
+@media(max-width:820px){.grid{grid-template-columns:minmax(0,1fr)}}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:18px}
+.device{background:var(--pcb);color:#dfe6ec;border-radius:18px;padding:20px;display:flex;flex-direction:column;gap:18px;align-items:center}
+.talk{width:150px;height:150px;border-radius:50%;border:0;background:radial-gradient(circle at 40% 35%,#5fd39a,#1f7a4d);color:#06251a;font:600 18px/1.2 system-ui,sans-serif;box-shadow:0 7px 0 #0d3d26,0 12px 20px #0006;touch-action:none;user-select:none;-webkit-user-select:none;cursor:pointer}
+.talk.down{transform:translateY(6px);box-shadow:0 1px 0 #0d3d26,0 4px 8px #0006;background:radial-gradient(circle at 40% 35%,#ff9a86,#c8432c);color:#fff}
+.seg{display:inline-flex;background:#0e151e;border-radius:10px;padding:4px}
+.seg button{border:0;background:none;color:#b6c2cc;padding:10px 18px;border-radius:7px;min-height:44px;font:inherit;cursor:pointer}
+.seg button[aria-pressed=true]{background:#dfe6ec;color:#15191c;font-weight:600}
+select{font:inherit;font-size:16px;padding:8px 10px;border-radius:8px;border:1px solid #3a4756;background:#0e151e;color:#dfe6ec;min-height:44px}
+.hint{font-size:14px;color:#9fb0bf;text-align:center}
+.bar{height:22px;border-radius:6px;background:light-dark(#e7eae5,#252c33);overflow:hidden;position:relative;margin-bottom:12px}
+.bar i{position:absolute;inset:0 auto 0 0;background:var(--blue);width:0;transition:width .08s}
+.bar.clip i{background:var(--coral)}
+.bar .gate{position:absolute;top:0;bottom:0;width:2px;background:var(--mute)}
+.ml{display:flex;justify-content:space-between;font-size:14px;color:var(--mute);margin:0 0 4px}
+.ml b{color:var(--ink);font-weight:600;font-variant-numeric:tabular-nums}
+.verdict{font-weight:600;margin:4px 0 0}
+#out{min-height:220px;max-height:420px;overflow:auto;font-size:19px;line-height:1.6;padding:14px;border:1px solid var(--line);border-radius:10px;white-space:pre-wrap}
+#out:empty::before{content:"Hold the button and speak. Your words appear here.";color:var(--mute)}
+#out .interim{color:var(--mute)}
+#out .tag{font-size:12px;font-weight:600;border-radius:5px;padding:1px 6px;margin-right:6px;vertical-align:2px}
+#out .tag.n{background:light-dark(#e6f1fb,#0c447c);color:light-dark(#0c447c,#e6f1fb)}
+#out .tag.w{background:light-dark(#eeedfe,#3c3489);color:light-dark(#3c3489,#eeedfe)}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center;justify-content:space-between;margin-top:10px}
+.btn{border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:10px;padding:8px 14px;min-height:44px;font:inherit;cursor:pointer}
+#status{font-size:14px;color:var(--mute)}
+#status.err{color:var(--coral)}
+.note{font-size:14px;color:var(--mute);margin-top:18px;max-width:80ch}
+:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Whisper Mic live voice test</h1>
+  <p class="lede">Uses your real microphone. Hold the button, speak or whisper, and your words print on the right. The meter shows what the device would send in normal or whisper mode.</p>
+
+  <div class="grid">
+    <section class="device" aria-label="Controls">
+      <button class="talk" id="talk" aria-label="Hold to talk">HOLD<br>TO TALK</button>
+      <div class="hint">Or hold the <b>Space</b> bar</div>
+      <div class="seg" role="group" aria-label="Mode">
+        <button id="mN" aria-pressed="true">Normal</button>
+        <button id="mW" aria-pressed="false">Whisper</button>
+      </div>
+      <label class="hint">Language
+        <select id="lang">
+          <option value="en-IN">English (India)</option>
+          <option value="en-US">English (US)</option>
+          <option value="en-GB">English (UK)</option>
+          <option value="hi-IN">Hindi</option>
+          <option value="ta-IN">Tamil</option>
+        </select>
+      </label>
+    </section>
+
+    <section class="card">
+      <h2>Live level</h2>
+      <p class="ml"><span>Your mic (raw)</span><b id="inP">0%</b></p>
+      <div class="bar" id="inB"><i></i><span class="gate" id="gate"></span></div>
+      <p class="ml"><span>Device would send (after mode)</span><b id="outP">0%</b></p>
+      <div class="bar" id="outB"><i></i></div>
+      <p class="verdict" id="verdict">Not listening.</p>
+
+      <h2 style="margin-top:18px">Text from your voice</h2>
+      <div id="out" aria-live="polite"></div>
+      <div class="row">
+        <span id="status">Ready. Your browser will ask for microphone permission the first time.</span>
+        <span><button class="btn" id="copy">Copy text</button> <button class="btn" id="clear">Clear</button></span>
+      </div>
+    </section>
+  </div>
+
+  <p class="note">How it works: Chrome's built-in speech recognition turns your voice into text (it sends audio to Google's servers). It hears your raw mic, so the meter is what shows the effect of whisper mode. Each line is tagged N or W with the mode you were in, so you can compare how well whispers get transcribed. Works best in Chrome or Edge on a laptop. Firefox has no speech recognition.</p>
+</div>
+
+<script>
+{
+const $=id=>document.getElementById(id);
+const MODES={N:{gain:1,gate:0.04},W:{gain:5,gate:0.01}};
+let mode='N', holding=false, rec=null, recRunning=false, line=null, interim=null;
+let ac=null, analyser=null, data=null;
+
+const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+function status(msg,err){ $('status').textContent=msg; $('status').classList.toggle('err',!!err); }
+if(!SR){ status('This browser has no speech recognition. Open the page in Chrome or Edge.',true); }
+if(!window.isSecureContext){ status('Open this page over https (for example GitHub Pages). The mic is blocked on plain http or file pages.',true); }
+
+function setMode(m){ mode=m; $('mN').setAttribute('aria-pressed',m==='N'); $('mW').setAttribute('aria-pressed',m==='W'); $('gate').style.left=(MODES[m].gate*100)+'%'; }
+$('mN').onclick=()=>setMode('N'); $('mW').onclick=()=>setMode('W'); setMode('N');
+
+async function initMeter(){
+  if(ac) return;
+  const stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false}});
+  ac=new (window.AudioContext||window.webkitAudioContext)();
+  const src=ac.createMediaStreamSource(stream);
+  analyser=ac.createAnalyser(); analyser.fftSize=2048; data=new Float32Array(analyser.fftSize);
+  src.connect(analyser);
+  requestAnimationFrame(draw);
+}
+function draw(){
+  analyser.getFloatTimeDomainData(data);
+  let s=0; for(const v of data) s+=v*v;
+  const raw=Math.min(1,Math.sqrt(s/data.length)/0.3), m=MODES[mode];
+  let out=0, clip=false, gated=raw<m.gate;
+  if(!gated){ out=raw*m.gain; if(out>1){out=1;clip=true;} }
+  $('inB').firstElementChild.style.width=raw*100+'%';
+  $('outB').firstElementChild.style.width=(holding?out*100:0)+'%';
+  $('outB').classList.toggle('clip',holding&&clip);
+  $('inP').textContent=Math.round(raw*100)+'%';
+  $('outP').textContent=(holding?Math.round(out*100):0)+'%';
+  $('verdict').textContent=!holding?'Not listening.':gated?'Too quiet: the device would send silence.':clip?'Clipping: too loud for this mode.':out<0.15?'Weak: transcription may miss words.':'Good level.';
+  requestAnimationFrame(draw);
+}
+
+function newLine(){
+  line=document.createElement('div');
+  const tag=document.createElement('span'); tag.className='tag '+(mode==='N'?'n':'w'); tag.textContent=mode;
+  line.appendChild(tag);
+  interim=document.createElement('span'); interim.className='interim';
+  line.appendChild(interim);
+  $('out').appendChild(line);
+}
+function makeRec(){
+  const r=new SR(); r.continuous=true; r.interimResults=true; r.lang=$('lang').value;
+  r.onstart=()=>{ recRunning=true; status('Listening… speak now.'); };
+  r.onresult=e=>{
+    let tmp='';
+    for(let i=e.resultIndex;i<e.results.length;i++){
+      const t=e.results[i][0].transcript;
+      if(e.results[i].isFinal){ interim.before(document.createTextNode(t.trim()+' ')); }
+      else tmp+=t;
+    }
+    interim.textContent=tmp;
+    $('out').scrollTop=$('out').scrollHeight;
+  };
+  r.onerror=e=>{
+    const msgs={'not-allowed':'Microphone permission was denied. Allow it in the address bar and try again.','no-speech':'No speech heard. Try speaking a bit louder, or switch to whisper mode to see the level.','network':'Speech service unreachable. Check your internet connection.','audio-capture':'No microphone found.'};
+    if(e.error!=='aborted') status(msgs[e.error]||('Speech error: '+e.error),true);
+  };
+  r.onend=()=>{ recRunning=false; if(holding){ try{ r.start(); }catch(_){} } else { interim.textContent=''; if(line&&line.childNodes.length<=2&&!line.textContent.slice(1).trim()) line.remove(); status('Stopped. Hold the button to talk again.'); } };
+  return r;
+}
+
+async function down(){
+  if(holding) return; holding=true; $('talk').classList.add('down');
+  try{ await initMeter(); }catch(_){ status('Microphone blocked. Allow mic access for this site and reload.',true); }
+  if(!SR) return;
+  newLine();
+  rec=makeRec();
+  try{ rec.start(); }catch(_){}
+}
+function up(){
+  if(!holding) return; holding=false; $('talk').classList.remove('down');
+  if(rec){ try{ rec.stop(); }catch(_){} }
+}
+const t=$('talk');
+t.addEventListener('pointerdown',e=>{ e.preventDefault(); try{t.setPointerCapture(e.pointerId)}catch(_){ } down(); });
+t.addEventListener('pointerup',up); t.addEventListener('pointercancel',up);
+t.addEventListener('contextmenu',e=>e.preventDefault());
+document.addEventListener('keydown',e=>{ if(e.code==='Space'&&!e.repeat&&e.target.tagName!=='SELECT'){ e.preventDefault(); down(); } });
+document.addEventListener('keyup',e=>{ if(e.code==='Space'){ e.preventDefault(); up(); } });
+$('clear').onclick=()=>{ $('out').textContent=''; };
+$('copy').onclick=async()=>{
+  const txt=[...$('out').children].map(d=>d.firstChild.textContent+': '+[...d.childNodes].slice(1).map(n=>n.textContent).join('').trim()).join('\n');
+  try{ await navigator.clipboard.writeText(txt); status('Copied.'); }catch(_){ status('Copy blocked by the browser.',true); }
+};
+}
+</script>
+</body>
+</html>
